@@ -1,0 +1,50 @@
+name: Build lcms2.dll (Win32 & Win64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag lub gałąź w mm2/Little-CMS (np. lcms2.20 lub master)'
+        required: true
+        default: 'master'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x86
+            name: Win32
+          - arch: x64
+            name: Win64
+
+    steps:
+      - name: Pobierz źródła LittleCMS
+        uses: actions/checkout@v4
+        with:
+          repository: mm2/Little-CMS
+          ref: ${{ inputs.tag }}
+
+      - name: Skonfiguruj kompilator MSVC (${{ matrix.name }})
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+
+      - name: Kompiluj lcms2.dll (statyczne CRT /MT, stdcall)
+        shell: cmd
+        run: |
+          mkdir out
+          cl /nologo /O2 /MT /LD /DCMS_DLL_BUILD /Iinclude src\*.c /Fe:out\lcms2.dll /link /DEF:src\lcms2.def
+
+      - name: Weryfikacja zależności i eksportów
+        shell: cmd
+        run: |
+          dumpbin /dependents out\lcms2.dll
+          dumpbin /exports out\lcms2.dll | findstr "cmsDoTransform cmsCreateProofingTransform"
+
+      - name: Zapisz gotowy plik DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: lcms2-${{ matrix.name }}
+          path: out\lcms2.dll
